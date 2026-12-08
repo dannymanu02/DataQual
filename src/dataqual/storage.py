@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
+from dataqual.checkpoints import Checkpoint, CheckpointConflict, StreamConfigurationError
 from dataqual.models import ValidationResult
 
 
@@ -38,9 +40,18 @@ class SQLiteStore:
                 field TEXT, severity TEXT NOT NULL, detected_at TEXT NOT NULL,
                 UNIQUE (source, dataset, event_id, contract, contract_version, rule_id)
             );
+            CREATE TABLE IF NOT EXISTS streams (
+                stream_id TEXT PRIMARY KEY, configuration TEXT NOT NULL,
+                revision INTEGER NOT NULL DEFAULT 0, position TEXT
+            );
         """)
 
     def save(self, result: ValidationResult) -> None:
+        with self._connection:
+            self._save(result)
+
+    def _save(self, result: ValidationResult) -> None:
+        """Save inside the caller's transaction; never commit independently."""
         key = (
             result.source,
             result.dataset,
@@ -48,34 +59,82 @@ class SQLiteStore:
             result.contract,
             result.contract_version,
         )
-        with self._connection:
-            cursor = self._connection.execute(
-                "INSERT OR IGNORE INTO results VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    *key,
-                    result.status,
-                    result.evaluated_at.isoformat(),
-                    json.dumps(result.to_dict()),
-                ),
-            )
-            if cursor.rowcount == 0:
-                return
-            for violation in result.violations:
-                self._connection.execute(
-                    """INSERT INTO incidents
+        cursor = self._connection.execute(
+            "INSERT OR IGNORE INTO results VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                *key,
+                result.status,
+                result.evaluated_at.isoformat(),
+                json.dumps(result.to_dict()),
+            ),
+        )
+        if cursor.rowcount == 0:
+            return
+        for violation in result.violations:
+            self._connection.execute(
+                """INSERT INTO incidents
                     (source, dataset, event_id, contract, contract_version, rule_id, code,
                      message, field, severity, detected_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        *key,
-                        violation.rule_id,
-                        violation.code,
-                        violation.message,
-                        violation.field,
-                        violation.severity,
-                        result.evaluated_at.isoformat(),
-                    ),
+                (
+                    *key,
+                    violation.rule_id,
+                    violation.code,
+                    violation.message,
+                    violation.field,
+                    violation.severity,
+                    result.evaluated_at.isoformat(),
+                ),
+            )
+
+    def bind_stream(self, stream_id: str, configuration: dict) -> None:
+        if not isinstance(stream_id, str) or not stream_id.strip():
+            raise ValueError("stream_id must be nonempty")
+        encoded = json.dumps(configuration, sort_keys=True, allow_nan=False)
+        with self._connection:
+            self._connection.execute(
+                "INSERT OR IGNORE INTO streams (stream_id, configuration) VALUES (?, ?)",
+                (stream_id, encoded),
+            )
+            existing = self._connection.execute(
+                "SELECT configuration FROM streams WHERE stream_id = ?",
+                (stream_id,),
+            ).fetchone()[0]
+            if existing != encoded:
+                raise StreamConfigurationError(
+                    "Stream source/contracts changed; use a new stream_id for an explicit replay"
                 )
+
+    def checkpoint(self, stream_id: str) -> Checkpoint:
+        row = self._connection.execute(
+            "SELECT revision, position FROM streams WHERE stream_id = ?",
+            (stream_id,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"Unknown stream: {stream_id}")
+        return Checkpoint(row[0], json.loads(row[1]) if row[1] is not None else None)
+
+    def commit_delivery(
+        self,
+        stream_id: str,
+        expected_revision: int,
+        position: dict,
+        results: Sequence[ValidationResult],
+    ) -> Checkpoint:
+        if not isinstance(position, dict):
+            raise TypeError("Checkpoint position must be a JSON object")
+        encoded = json.dumps(position, sort_keys=True, allow_nan=False)
+        with self._connection:
+            cursor = self._connection.execute(
+                """UPDATE streams SET revision = revision + 1, position = ?
+                   WHERE stream_id = ? AND revision = ?""",
+                (encoded, stream_id, expected_revision),
+            )
+            if cursor.rowcount != 1:
+                raise CheckpointConflict("Checkpoint changed or stream is not registered")
+            for result in results:
+                self._save(result)
+        return Checkpoint(expected_revision + 1, json.loads(encoded))
 
     def incidents(self, *, contract: str | None = None, limit: int = 100) -> list[dict]:
         if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:

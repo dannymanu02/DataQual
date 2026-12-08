@@ -13,13 +13,14 @@ Distribution: `dataqual-engine`. Import: `dataqual`.
 5. Inspect the wheel and source distribution; install the wheel into an empty
    environment and test imports without optional dependencies.
 6. Push changes, wait for CI, and merge the reviewed version.
-7. Tag the passing commit `vX.Y.Z`, push the tag, and create a GitHub release using
-   the matching changelog section. Include built distribution artifacts if useful.
+7. For v0.2 onward, CI tags a successful push to main as `vX.Y.Z` after all Python
+   matrix jobs pass. Existing tags are never moved. Only the tag job has repository
+   write permission. Create a GitHub release from that tag using the matching
+   changelog section. Include built distribution artifacts if useful.
 
 ```bash
-git tag -a v0.1.0 -m 'DataQual v0.1.0: consumer-aware validation foundation'
 git push origin main
-git push origin v0.1.0
+# CI creates the version tag after tests pass; it does not upload to PyPI.
 ```
 
 Never move an existing published tag or replace a published version. Fixes get a

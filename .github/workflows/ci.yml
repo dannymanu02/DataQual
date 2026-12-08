@@ -22,6 +22,8 @@ jobs:
       - run: pytest --cov=dataqual --cov-report=term-missing
       - run: python examples/consumer_contracts.py
       - run: python examples/sql_snapshot.py
+      - run: python examples/continuous_files.py
+      - run: python examples/continuous_sql.py
       - run: python -m build
       - run: python -m twine check dist/*
       - name: Clean wheel smoke test without optional dependencies
@@ -35,3 +37,25 @@ jobs:
         with:
           name: distributions
           path: dist/
+  tag:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag tested version without moving existing tags
+        shell: bash
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/dataqual/__init__.py)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([ab]|rc)?[0-9]*$ ]]
+          tag="v$version"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "$tag already exists; leaving it unchanged."
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi

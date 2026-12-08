@@ -24,10 +24,13 @@ recorded separately. Insert and snapshot events need an after record; update
 events may include before values; delete events need a before record and no after.
 Source metadata is available on the input event but not automatically persisted.
 
-The initial connector abstraction is a synchronous finite iterable. This keeps
-the first version small and directly testable. Acknowledgments, offsets,
-transaction boundaries, backpressure, and asynchronous monitoring belong to
-v0.2; the current `Source` does not promise those capabilities.
+The snapshot connector abstraction remains a synchronous finite iterable.
+Version 0.2 adds `PollingSource` and `Monitor`: finite polls yield deliveries
+containing replayable event IDs and JSON positions. The monitor uses pure
+`evaluate()` and atomically saves every consumer result alongside the checkpoint.
+It polls synchronously, with cooperative shutdown and revision checks to reject
+stale acknowledgments. Asynchronous workers, broker acknowledgment and CDC
+transaction boundaries remain future work. See [monitoring](MONITORING.md).
 
 Rules return structured violations. The engine isolates exceptions and record
 mutations per rule and continues evaluating other checks and consumers. No global
@@ -42,8 +45,9 @@ immutable and increment contract versions after semantic changes.
 
 The current store is an append-only observation history. It is not a current-state
 model: a later corrected record creates a new observation and does not close prior
-incidents. Retention, migrations, resolution and multi-process coordination need
-explicit design before production use. A readiness cache is deliberately absent.
+incidents. Retention, broader migrations, resolution and distributed scheduling
+need explicit design before production use. The streams table is an additive
+v0.2 migration. A readiness cache is deliberately absent.
 
 ## Important tradeoffs
 

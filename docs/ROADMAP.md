@@ -2,12 +2,12 @@
 
 Build and validate one version at a time. Every version gets tested code,
 documentation, a changelog entry, a GitHub commit and a version tag. Later
-milestones are plans, not claims about v0.1 capabilities.
+milestones are plans, not claims about the current release's capabilities.
 
 | Version | Outcome | Acceptance criteria |
 | --- | --- | --- |
 | **0.1.0 — foundation** | Source-independent record validation | Consumer contracts, event model, null/range/custom rules, Python/file/SQL snapshots, durable SQLite incidents, replay tests, installable wheel |
-| **0.2.0 — continuous ingestion** | Observe changes independently of batch pipelines | Connector lifecycle and acknowledgments, durable checkpoints, explicit delivery guarantees, SQL append-only polling with tested constraints, completed-file discovery, graceful shutdown and recovery tests |
+| **0.2.0 — continuous ingestion (implemented)** | Observe changes independently of batch pipelines | Connector lifecycle and atomic acknowledgments, durable checkpoints, explicit delivery guarantees, SQL append-only polling with tested constraints, completed-file discovery, graceful shutdown and recovery tests |
 | **0.3.0 — state and correction** | Track quality as data changes | Stable record keys, ordered updates/deletes, duplicate-delivery handling, uniqueness and incremental counts, incident resolution, out-of-order event tests |
 | **0.4.0 — pipeline readiness** | Answer whether a consumer partition can run | Partition contracts, delivery/completion signals, deadlines/time zones, pending/blocked/ready/stale states, invalidation on changes, a fail-closed `require_ready()` |
 | **0.5.0 — production adapters** | Connect to existing infrastructure | Debezium envelope adapter, Kafka integration, transaction/offset handling, one orchestration integration, operational metrics and opt-in alerts |

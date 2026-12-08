@@ -7,9 +7,11 @@ incoming records against matching contracts, and records actionable incidents.
 The same record can pass a voltage-analysis contract and fail a thermal-analysis
 contract. Python applications, files, and SQL tables use the same validation engine.
 
-**Version 0.1.0 — alpha.** This first release provides record validation and
-explicit snapshots. Continuous change capture, incident resolution, and partition
-readiness are planned separately; a passing record is not a ready partition.
+**Version 0.2.0 — alpha.** Validate records and snapshots, or continuously monitor
+completed files and commit-ordered, append-only SQL tables. Monitoring saves
+consumer results and checkpoints atomically, then resumes after restarts.
+CDC, incident resolution, and partition readiness remain future work; a passing
+record is not a ready partition.
 
 ## Install from this repository
 
@@ -116,6 +118,46 @@ The caller controls database credentials and isolation. Consistency, server-side
 streaming, and transaction impact depend on the database/driver. This is **not**
 CDC, incremental polling, or a background watcher.
 
+## Continuous monitoring
+
+```python
+from dataqual import Contract, DataQual, Monitor, SQLiteStore
+from dataqual.rules import NotNull, Range
+from dataqual.sources import DirectorySource
+
+quality = DataQual()
+quality.register(
+    Contract(
+        "billing",
+        "orders",
+        (NotNull("id"), Range("amount", minimum=0)),
+    )
+)
+with SQLiteStore("quality.sqlite") as store:
+    monitor = Monitor(
+        quality,
+        DirectorySource("./incoming", dataset="orders"),
+        store=store,
+        stream_id="orders-files-v1",
+    )
+    monitor.watch(poll_interval=5, on_poll=print)  # Ctrl+C stops and closes the source.
+```
+
+Create `./incoming` first. After writing and closing `batch.jsonl`, its producer
+publishes `batch.jsonl.done`. DataQual then reads the completed, immutable file.
+Restart with the same store and stream ID to resume. Use `poll_once()` for a single
+poll, or pass a `threading.Event` as `stop` for cooperative shutdown. Validation
+failures are recorded and acknowledged; source/storage errors stop the monitor.
+
+For append-only SQL, use `SQLPollingSource(engine, table="orders",
+cursor_column="id", source="billing-db", assume_commit_ordered=True)`. This requires
+a single integer primary key and a producer that guarantees increasing keys in
+**commit order**. An auto-increment key alone does not meet that requirement.
+Updates, deletes, and late lower keys are not captured. Use CDC for those workloads.
+
+See [monitoring guarantees and recovery](docs/MONITORING.md) and runnable
+[file](examples/continuous_files.py) / [SQL](examples/continuous_sql.py) demos.
+
 ## Rules and contracts
 
 | Rule | Behavior |
@@ -138,7 +180,7 @@ contract's rule IDs must be unique. Set `version="2"` when changing a contract;
 do not mutate rules after registration. Unmatched events yield no results.
 
 `insert`, `snapshot`, and `update` events validate their `after` record. Updates
-do not resolve previous incidents in v0.1. Delete events return `skipped`, never
+do not resolve previous incidents. Delete events return `skipped`, never
 `passed`. Empty inputs produce no results and imply no completeness guarantee.
 
 ## Persistence and failure behavior
@@ -149,13 +191,17 @@ results or incidents. The original stored evaluation is retained; validation
 still executes on replay. Event IDs must uniquely identify immutable observations.
 Changed data requires a new event ID; changed rules require a new contract version.
 
-No source records or event metadata are stored. Incidents retain event ID, source,
+No source records or arbitrary event metadata are stored. Incidents retain event ID, source,
 dataset, contract/version, field, rule, severity, message, and detection time so
 you can correlate them with upstream logs. Store files are local SQLite databases;
 protect them according to your data policy. Use one store instance per thread and
 close it or use a context manager. Storage and connector errors propagate rather
-than being reported as success. Persistence is atomic per consumer result, not
-across all consumers of an event; replay safely completes partial processing.
+than being reported as success. Direct `process()` persistence is atomic per
+consumer result; replay safely completes partial processing. `Monitor` commits
+all consumers of a delivery and its checkpoint in one transaction. Stream state
+also stores source configuration, consumer versions, offsets, and file names/hashes;
+it never stores database connection URLs. See the monitoring guide for identity
+and replay rules.
 
 When stopping `run()` early, call the returned generator's `close()` (or use
 `contextlib.closing`) to release the current source connection promptly.
@@ -169,6 +215,8 @@ ruff format --check .
 pytest --cov=dataqual --cov-report=term-missing
 python examples/consumer_contracts.py
 python examples/sql_snapshot.py
+python examples/continuous_files.py
+python examples/continuous_sql.py
 python -m build
 python -m twine check dist/*
 ```

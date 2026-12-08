@@ -20,7 +20,22 @@ class DataQual:
             raise ValueError(f"Contract already registered: {contract.name}")
         self._contracts[contract.name] = contract
 
+    def matching_contracts(self, source: str, dataset: str) -> tuple[Contract, ...]:
+        return tuple(
+            c
+            for c in self._contracts.values()
+            if c.dataset == dataset and (c.source is None or c.source == source)
+        )
+
     def process(self, event: DataEvent) -> tuple[ValidationResult, ...]:
+        results = self.evaluate(event)
+        if self.store is not None:
+            for result in results:
+                self.store.save(result)
+        return results
+
+    def evaluate(self, event: DataEvent) -> tuple[ValidationResult, ...]:
+        """Evaluate without persistence; Monitor commits results with its checkpoint."""
         results = []
         for contract in self._contracts.values():
             if contract.dataset != event.dataset or (
@@ -64,8 +79,6 @@ class DataQual:
                 tuple(violations),
                 status,
             )
-            if self.store is not None:
-                self.store.save(result)
             results.append(result)
         return tuple(results)
 
