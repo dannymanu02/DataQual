@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 — 2026-12-08
+
+- Opt-in `StatefulDataQual` with stable/composite record keys and explicit per-record sequences.
+- Full-image inserts/updates and delete tombstones; lower-sequence events cannot overwrite current state.
+- Persistent replay detection and explicit conflicts for reused IDs/equal sequences.
+- `Unique` rules with indexed affected-group checks and incidents for all duplicate participants.
+- Open/resolved incident lifecycle with correction, deletion and recurrence handling.
+- Incremental active-record counts and current consumer-specific quality statistics.
+- Atomic state, result, incident and checkpoint commits, including multi-consumer rollback.
+- Typed key/value hashes without full record retention; explicit bootstrap/versioning rules.
+- Randomized full-recomputation comparison, crash/restart tests and a runnable correction example.
+
+Existing stateless APIs remain supported. Stateful processing requires sequenced
+application/adapter events and SQLiteStore; built-in polling sources still do not
+capture updates/deletes or provide record revisions. No partition readiness or CDC.
+
 ## 0.2.0 — 2026-12-08
 
 - Continuous `Monitor.watch()` and single-poll execution with cooperative shutdown.

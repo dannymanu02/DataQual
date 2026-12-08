@@ -57,6 +57,7 @@ class Monitor:
                         "name": c.name,
                         "version": c.version,
                         "rules": sorted((r.rule_id, r.severity) for r in c.rules),
+                        **({"key": c.key, "mode": "stateful-v1"} if c.key is not None else {}),
                     }
                     for c in contracts
                 ],
@@ -103,14 +104,11 @@ class Monitor:
                         raise ValueError(
                             "Connector event does not match its declared source/dataset"
                         )
-                    results = self.quality.evaluate(event)
-                    if not results:
-                        raise ValueError("No matching contracts; checkpoint was not advanced")
-                checkpoint = self.store.commit_delivery(
-                    self.stream_id,
-                    checkpoint.revision,
-                    delivery.position,
-                    results,
+                checkpoint, results = self.quality.process_delivery(
+                    delivery,
+                    store=self.store,
+                    stream_id=self.stream_id,
+                    expected_revision=checkpoint.revision,
                 )
                 summary.deliveries += 1
                 summary.records += event is not None

@@ -47,6 +47,7 @@ class SQLiteStore:
         """)
 
     def save(self, result: ValidationResult) -> None:
+        self._require_idle()
         with self._connection:
             self._save(result)
 
@@ -88,6 +89,7 @@ class SQLiteStore:
             )
 
     def bind_stream(self, stream_id: str, configuration: dict) -> None:
+        self._require_idle()
         if not isinstance(stream_id, str) or not stream_id.strip():
             raise ValueError("stream_id must be nonempty")
         encoded = json.dumps(configuration, sort_keys=True, allow_nan=False)
@@ -121,19 +123,34 @@ class SQLiteStore:
         position: dict,
         results: Sequence[ValidationResult],
     ) -> Checkpoint:
+        self._require_idle()
+        with self._connection:
+            checkpoint = self._advance_checkpoint(stream_id, expected_revision, position)
+            for result in results:
+                self._save(result)
+        return checkpoint
+
+    def _require_idle(self) -> None:
+        if self._connection.in_transaction:
+            raise RuntimeError("Nested store transactions are not supported")
+
+    def _advance_checkpoint(
+        self,
+        stream_id: str,
+        expected_revision: int,
+        position: dict,
+    ) -> Checkpoint:
+        """Advance inside an existing transaction; caller owns commit/rollback."""
         if not isinstance(position, dict):
             raise TypeError("Checkpoint position must be a JSON object")
         encoded = json.dumps(position, sort_keys=True, allow_nan=False)
-        with self._connection:
-            cursor = self._connection.execute(
-                """UPDATE streams SET revision = revision + 1, position = ?
+        cursor = self._connection.execute(
+            """UPDATE streams SET revision = revision + 1, position = ?
                    WHERE stream_id = ? AND revision = ?""",
-                (encoded, stream_id, expected_revision),
-            )
-            if cursor.rowcount != 1:
-                raise CheckpointConflict("Checkpoint changed or stream is not registered")
-            for result in results:
-                self._save(result)
+            (encoded, stream_id, expected_revision),
+        )
+        if cursor.rowcount != 1:
+            raise CheckpointConflict("Checkpoint changed or stream is not registered")
         return Checkpoint(expected_revision + 1, json.loads(encoded))
 
     def incidents(self, *, contract: str | None = None, limit: int = 100) -> list[dict]:

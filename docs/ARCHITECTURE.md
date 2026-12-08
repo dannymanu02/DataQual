@@ -33,8 +33,11 @@ stale acknowledgments. Asynchronous workers, broker acknowledgment and CDC
 transaction boundaries remain future work. See [monitoring](MONITORING.md).
 
 Rules return structured violations. The engine isolates exceptions and record
-mutations per rule and continues evaluating other checks and consumers. No global
-uniqueness or aggregate rule is exposed before stateful semantics exist.
+mutations per rule and continues evaluating other checks and consumers.
+Version 0.3 adds opt-in StatefulDataQual and Unique: typed record-key hashes,
+per-record sequences, tombstones and indexed unique-value membership are tracked
+per consumer/source/version. Only previous and new duplicate groups are revisited;
+active-record counts update by deltas. General statistical aggregates remain future work.
 
 SQLite is the initial incident store, not the source database. The library never
 writes to a monitored source. Results and incidents commit atomically per contract
@@ -43,11 +46,16 @@ keeps the original stored result, while processing still returns a new evaluatio
 Custom predicates should be deterministic. Callers must keep event identities
 immutable and increment contract versions after semantic changes.
 
-The current store is an append-only observation history. It is not a current-state
-model: a later corrected record creates a new observation and does not close prior
-incidents. Retention, broader migrations, resolution and distributed scheduling
-need explicit design before production use. The streams table is an additive
-v0.2 migration. A readiness cache is deliberately absent.
+The original store APIs retain append-only observation history. StatefulDataQual
+adds separate current-state tables and open/resolved incident lifecycle; it does
+not rewrite old evaluations. Every state mutation and affected-neighbor incident
+transition commits with the delivery's results/checkpoint. A replay ledger and
+tombstones survive restarts. Nested public store writes are rejected to preserve
+the outer transaction. See [stateful design limits](STATEFUL.md).
+
+Retention, broader migrations and distributed scheduling need explicit design
+before production use. The streams table and state tables are additive migrations.
+A readiness cache is deliberately absent.
 
 ## Important tradeoffs
 

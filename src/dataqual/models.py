@@ -22,8 +22,13 @@ class DataEvent:
     before: Mapping[str, Any] | None = None
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    sequence: int | None = None
 
     def __post_init__(self) -> None:
+        if self.sequence is not None and (
+            type(self.sequence) is not int or not 0 <= self.sequence <= 2**63 - 1
+        ):
+            raise ValueError("sequence must be a nonnegative signed 64-bit integer")
         for name in ("source", "dataset", "event_id"):
             if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
                 raise ValueError(f"{name} must be a nonempty string")
@@ -69,6 +74,8 @@ class ValidationResult:
     violations: tuple[Violation, ...]
     status: Literal["passed", "failed", "skipped"]
     evaluated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    record_key_hash: str | None = None
+    disposition: Literal["applied", "replayed", "stale"] | None = None
 
     @property
     def passed(self) -> bool:
@@ -80,4 +87,7 @@ class ValidationResult:
 
         result = asdict(self)
         result["evaluated_at"] = self.evaluated_at.isoformat()
+        for key in ("record_key_hash", "disposition"):
+            if result[key] is None:
+                del result[key]
         return result

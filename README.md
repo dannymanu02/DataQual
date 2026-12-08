@@ -7,11 +7,11 @@ incoming records against matching contracts, and records actionable incidents.
 The same record can pass a voltage-analysis contract and fail a thermal-analysis
 contract. Python applications, files, and SQL tables use the same validation engine.
 
-**Version 0.2.0 — alpha.** Validate records and snapshots, or continuously monitor
-completed files and commit-ordered, append-only SQL tables. Monitoring saves
-consumer results and checkpoints atomically, then resumes after restarts.
-CDC, incident resolution, and partition readiness remain future work; a passing
-record is not a ready partition.
+**Version 0.3.0 — alpha.** Validate records and snapshots, continuously monitor
+completed files and commit-ordered SQL inserts, or opt into stateful validation
+of explicit change events. Stateful checks track uniqueness, resolve incidents
+after corrections, and reject conflicting events. CDC and partition readiness
+remain future work; a passing record is not a ready partition.
 
 ## Install from this repository
 
@@ -158,6 +158,56 @@ Updates, deletes, and late lower keys are not captured. Use CDC for those worklo
 See [monitoring guarantees and recovery](docs/MONITORING.md) and runnable
 [file](examples/continuous_files.py) / [SQL](examples/continuous_sql.py) demos.
 
+## Stateful corrections and uniqueness
+
+```python
+from dataqual import Contract, DataEvent, SQLiteStore, StatefulDataQual
+from dataqual.rules import Range, Unique
+
+with SQLiteStore("quality.sqlite") as store:
+    quality = StatefulDataQual(store=store)
+    quality.register(
+        Contract(
+            "billing_state",
+            "orders",
+            (Range("amount", minimum=0), Unique("reference")),
+            key=("id",),
+        )
+    )
+    quality.process(
+        DataEvent(
+            "orders-feed",
+            "orders",
+            {"id": 1, "amount": -5, "reference": "A"},
+            event_id="change-1",
+            sequence=1,
+        )
+    )
+    quality.process(
+        DataEvent(
+            "orders-feed",
+            "orders",
+            {"id": 1, "amount": 10, "reference": "A"},
+            event_id="change-2",
+            sequence=2,
+            operation="update",
+        )
+    )
+    assert quality.incidents(contract="billing_state") == []
+    print(quality.incidents(contract="billing_state", status="resolved"))
+```
+
+Use stable record keys and explicit increasing per-record sequences. Updates
+require complete after-images; deletes retain ordering tombstones. Duplicate
+incidents cover every conflicting record and resolve when the conflict disappears.
+Replays do not change counters; older events cannot undo newer changes. Current
+state is isolated per source/dataset/consumer/version. See [stateful semantics and
+storage limits](docs/STATEFUL.md) before integrating a source.
+
+Built-in snapshot and polling connectors do not emit record revisions. Stateful
+processing requires application-supplied events or a custom adapter that provides
+those revisions; this release does not add database CDC.
+
 ## Rules and contracts
 
 | Rule | Behavior |
@@ -166,6 +216,7 @@ See [monitoring guarantees and recovery](docs/MONITORING.md) and runnable
 | `Range("field", minimum=0, maximum=100)` | Inclusive finite numeric bounds; rejects booleans and numeric strings |
 | `Between(...)` | Alias for `Range` |
 | `Predicate("rule_id", callable, message="...")` | Custom record or cross-column check returning a Python `bool` |
+| `Unique("field")` / `Unique(["a", "b"])` | Stateful-only uniqueness across active records; no type coercion |
 | Subclass `Rule` | Implement `validate(record) -> Violation \| None` |
 
 Rules support `severity="warning"`; warnings produce incidents but do not fail
@@ -179,9 +230,10 @@ Contracts match `dataset` and optionally `source`. Contract names and each
 contract's rule IDs must be unique. Set `version="2"` when changing a contract;
 do not mutate rules after registration. Unmatched events yield no results.
 
-`insert`, `snapshot`, and `update` events validate their `after` record. Updates
-do not resolve previous incidents. Delete events return `skipped`, never
-`passed`. Empty inputs produce no results and imply no completeness guarantee.
+With the original `DataQual` engine, `insert`, `snapshot`, and `update` validate
+the after-record without resolving previous incidents; deletes are skipped.
+`StatefulDataQual` additionally updates record state and incident lifecycle.
+Empty inputs produce no results and imply no completeness guarantee.
 
 ## Persistence and failure behavior
 
@@ -217,6 +269,7 @@ python examples/consumer_contracts.py
 python examples/sql_snapshot.py
 python examples/continuous_files.py
 python examples/continuous_sql.py
+python examples/stateful_corrections.py
 python -m build
 python -m twine check dist/*
 ```

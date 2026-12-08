@@ -5,6 +5,11 @@ direct-validation APIs continue to work. Opening a v0.1 SQLite store adds a
 `streams` table without changing existing results or incidents. Back up important
 state files before upgrades.
 
+Version 0.3 also accepts `StatefulDataQual` with the same SQLiteStore. In that mode
+the transaction includes current record state, duplicate-group incident changes,
+and the checkpoint. Sources must supply explicit per-record sequences; the built-in
+v0.2 polling sources do not. See [stateful source requirements](STATEFUL.md).
+
 ## What is acknowledged
 
 A source yields `Delivery(event, position)`. Position is a JSON object describing
@@ -30,7 +35,9 @@ of exactly-once execution, external side effects, or upstream message acknowledg
 Custom predicates should be deterministic and free of external side effects.
 
 `DataQual.evaluate(event)` performs pure evaluation without calling its store.
-Monitoring uses this method and owns persistence through its `CheckpointStore`.
+Monitoring delegates to the engine's `process_delivery()`; the original engine
+evaluates then commits through its `CheckpointStore`, while the stateful engine
+evaluates and mutates inside one transaction.
 If `DataQual.store` is configured it must be the same instance as the monitor's.
 
 ## Identity and configuration

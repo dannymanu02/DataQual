@@ -24,6 +24,7 @@ jobs:
       - run: python examples/sql_snapshot.py
       - run: python examples/continuous_files.py
       - run: python examples/continuous_sql.py
+      - run: python examples/stateful_corrections.py
       - run: python -m build
       - run: python -m twine check dist/*
       - name: Clean wheel smoke test without optional dependencies

@@ -10,8 +10,19 @@ class Contract:
     rules: tuple[Rule, ...]
     source: str | None = None
     version: str = "1"
+    key: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
+        if self.key is not None:
+            if isinstance(self.key, str):
+                raise ValueError("key must be a sequence of field names, not a string")
+            object.__setattr__(self, "key", tuple(self.key))
+            if (
+                not self.key
+                or any(not isinstance(k, str) or not k for k in self.key)
+                or len(set(self.key)) != len(self.key)
+            ):
+                raise ValueError("key must contain distinct, nonempty field names")
         for field in ("name", "dataset", "version"):
             value = getattr(self, field)
             if not isinstance(value, str) or not value.strip():
