@@ -1,0 +1,37 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install -e '.[dev]'
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest --cov=dataqual --cov-report=term-missing
+      - run: python examples/consumer_contracts.py
+      - run: python examples/sql_snapshot.py
+      - run: python -m build
+      - run: python -m twine check dist/*
+      - name: Clean wheel smoke test without optional dependencies
+        run: |
+          python -m venv /tmp/dataqual-smoke
+          /tmp/dataqual-smoke/bin/pip install --no-deps dist/*.whl
+          cd /tmp
+          /tmp/dataqual-smoke/bin/python -c 'from dataqual import DataQual; from dataqual.sources import MemorySource, SQLSource; print(DataQual)'
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.11'
+        with:
+          name: distributions
+          path: dist/

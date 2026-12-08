@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dataqual-engine"
+dynamic = ["version"]
+description = "Consumer-aware, source-independent data quality validation"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Dannana Manoj"}]
+keywords = ["data-quality", "data-contracts", "validation", "data-engineering"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Database",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/dannymanu02/DataQual"
+Repository = "https://github.com/dannymanu02/DataQual"
+Issues = "https://github.com/dannymanu02/DataQual/issues"
+
+[project.optional-dependencies]
+sql = ["SQLAlchemy>=2.0,<3"]
+dev = ["pytest>=8,<10", "pytest-cov>=6,<8", "ruff>=0.9,<1", "build>=1.2,<2", "twine>=6,<7", "SQLAlchemy>=2.0,<3"]
+
+[tool.hatch.version]
+path = "src/dataqual/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dataqual"]
+core-metadata-version = "2.4"
+
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
