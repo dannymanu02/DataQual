@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 — 2026-12-10
+
+- Opt-in `ReadinessDataQual` with per-consumer partition membership and readiness reports.
+- `DeliveryPolicy` minimum rows, local-time deadlines, day offsets and explicit DST fold handling.
+- Revision-bound producer completion barriers and a fail-closed `require_ready()` pipeline gate.
+- Durable pending-change announcements, idempotent acknowledgment and restart recovery.
+- Completion invalidation on updates/deletes, partition moves and cross-partition quality changes.
+- Conservative namespace-wide pending protection for dataset-wide uniqueness checks.
+- Atomic state, readiness and checkpoint mutations; stale completion/gate tokens are rejected.
+- Readiness documentation, runnable pipeline demo and deadline/recovery tests.
+
+Readiness covers processed/announced changes and explicit completion assertions.
+It does not freeze the external source or infer CDC lag. Existing stateless and
+stateful APIs remain supported; readiness contracts require a fresh version when
+bootstrapping from earlier state without partition membership.
+
 ## 0.3.0 — 2026-12-08
 
 - Opt-in `StatefulDataQual` with stable/composite record keys and explicit per-record sequences.

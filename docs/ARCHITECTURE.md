@@ -55,7 +55,12 @@ the outer transaction. See [stateful design limits](STATEFUL.md).
 
 Retention, broader migrations and distributed scheduling need explicit design
 before production use. The streams table and state tables are additive migrations.
-A readiness cache is deliberately absent.
+Version 0.4 adds ReadinessDataQual: partition membership and opaque revisions bind
+producer completion signals to evaluated state. Announced work is persisted before
+queueing and acknowledged with event/checkpoint commits. Changed records and affected
+duplicate groups invalidate completion. Readiness is computed transactionally from
+membership, open blocking incidents, pending work, minimum rows and the current
+deadline, with no cached ready verdict to become stale. See [readiness guarantees](READINESS.md).
 
 ## Important tradeoffs
 

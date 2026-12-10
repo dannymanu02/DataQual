@@ -31,6 +31,7 @@ class StatefulDataQual(DataQual):
     """
 
     supports_state = True
+    supports_readiness = False
 
     def __init__(self, *, store: SQLiteStore) -> None:
         if not isinstance(store, SQLiteStore):
@@ -76,6 +77,8 @@ class StatefulDataQual(DataQual):
         """)
 
     def register(self, contract: Contract) -> None:
+        if contract.partition_by is not None and not self.supports_readiness:
+            raise ValueError("Partitioned contracts require ReadinessDataQual")
         if contract.key is None:
             raise ValueError("Stateful contracts require key=('record_id',)")
         super().register(contract)
@@ -112,6 +115,11 @@ class StatefulDataQual(DataQual):
         configuration = json.dumps(
             {
                 "key": contract.key,
+                **(
+                    {"partition_by": contract.partition_by, "delivery": asdict(contract.delivery)}
+                    if contract.partition_by is not None
+                    else {}
+                ),
                 "rules": sorted(
                     [
                         {

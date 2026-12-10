@@ -181,5 +181,7 @@ private data. Protect the SQLite file accordingly.
 Event history, tombstones and resolved incidents grow over time. Automatic
 retention/compaction is not implemented; deleting tombstones or replay history can
 break ordering and idempotency. Only SQLite storage is supported for stateful
-processing. Partitioning, completeness, readiness gates, CDC, statistical drift,
-and automated source correction remain later milestones.
+processing. CDC, statistical drift, and automated source correction remain later
+milestones. Version 0.4 adds a separate
+[readiness engine](READINESS.md) with explicit partition and completion semantics;
+StatefulDataQual alone still does not produce readiness verdicts.

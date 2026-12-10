@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from dataqual.readiness_models import DeliveryPolicy
 from dataqual.rules import Rule
 
 
@@ -11,8 +12,17 @@ class Contract:
     source: str | None = None
     version: str = "1"
     key: tuple[str, ...] | None = None
+    partition_by: str | None = None
+    delivery: DeliveryPolicy | None = None
 
     def __post_init__(self) -> None:
+        if (self.partition_by is None) != (self.delivery is None):
+            raise ValueError("partition_by and delivery must be configured together")
+        if self.partition_by is not None:
+            if not isinstance(self.partition_by, str) or not self.partition_by.strip():
+                raise ValueError("partition_by must be a nonempty field name")
+            if self.key is None or not isinstance(self.delivery, DeliveryPolicy):
+                raise ValueError("Readiness contracts require a key and DeliveryPolicy")
         if self.key is not None:
             if isinstance(self.key, str):
                 raise ValueError("key must be a sequence of field names, not a string")

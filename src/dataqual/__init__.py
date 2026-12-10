@@ -4,10 +4,17 @@ from dataqual.contracts import Contract
 from dataqual.engine import DataQual
 from dataqual.models import DataEvent, ValidationResult, Violation
 from dataqual.monitor import Monitor, PollSummary
+from dataqual.readiness import ReadinessDataQual
+from dataqual.readiness_models import (
+    DeliveryPolicy,
+    NotReadyError,
+    ReadinessConflictError,
+    ReadinessReport,
+)
 from dataqual.stateful import EventConflictError, SequenceConflictError, StatefulDataQual
 from dataqual.storage import SQLiteStore
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = [
     "Contract",
     "DataEvent",
@@ -20,4 +27,9 @@ __all__ = [
     "SequenceConflictError",
     "ValidationResult",
     "Violation",
+    "ReadinessDataQual",
+    "DeliveryPolicy",
+    "ReadinessReport",
+    "NotReadyError",
+    "ReadinessConflictError",
 ]

@@ -7,11 +7,10 @@ incoming records against matching contracts, and records actionable incidents.
 The same record can pass a voltage-analysis contract and fail a thermal-analysis
 contract. Python applications, files, and SQL tables use the same validation engine.
 
-**Version 0.3.0 — alpha.** Validate records and snapshots, continuously monitor
-completed files and commit-ordered SQL inserts, or opt into stateful validation
-of explicit change events. Stateful checks track uniqueness, resolve incidents
-after corrections, and reject conflicting events. CDC and partition readiness
-remain future work; a passing record is not a ready partition.
+**Version 0.4.0 — alpha.** Validate records, monitor completed files/SQL inserts,
+track corrections and uniqueness, and gate pipelines on explicit partition
+readiness. Readiness combines quality, minimum rows, completion signals and
+pending changes. CDC remains future work; a passing record alone is not readiness.
 
 ## Install from this repository
 
@@ -208,6 +207,39 @@ Built-in snapshot and polling connectors do not emit record revisions. Stateful
 processing requires application-supplied events or a custom adapter that provides
 those revisions; this release does not add database CDC.
 
+## Pipeline readiness
+
+```python
+from dataqual import Contract, DeliveryPolicy, ReadinessDataQual, SQLiteStore
+from dataqual.rules import NotNull
+
+with SQLiteStore("quality.sqlite") as store:
+    quality = ReadinessDataQual(store=store)
+    quality.register(
+        Contract(
+            "daily_orders",
+            "orders",
+            (NotNull("customer_id"),),
+            key=("id",),
+            partition_by="business_date",
+            delivery=DeliveryPolicy(min_rows=100),
+        )
+    )
+    scope = dict(contract="daily_orders", source="orders-feed", partition="2026-12-10")
+    # Process sequenced events, then receive the producer's completion barrier.
+    observed = quality.readiness(**scope)
+    quality.mark_complete(**scope, expected_revision=observed.revision)
+    ticket = quality.require_ready(**scope)  # Raises while missing, invalid or stale.
+```
+
+This example deliberately blocks until its records arrive. Announce queued changes
+with `quality.announce(event)` before buffering them. New changes invalidate
+completion; corrections require a fresh completion signal. Reports give `pending`,
+`blocked`, `ready`, or `stale` plus concrete reasons. DeliveryPolicy also supports
+time-zone-aware deadlines. The gate checks known state; pair it with a stable
+source snapshot for the actual pipeline read. See [readiness guarantees](docs/READINESS.md)
+and [the runnable demo](examples/pipeline_readiness.py).
+
 ## Rules and contracts
 
 | Rule | Behavior |
@@ -270,6 +302,7 @@ python examples/sql_snapshot.py
 python examples/continuous_files.py
 python examples/continuous_sql.py
 python examples/stateful_corrections.py
+python examples/pipeline_readiness.py
 python -m build
 python -m twine check dist/*
 ```

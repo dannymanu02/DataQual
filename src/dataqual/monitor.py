@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from threading import Event
 
 from dataqual.checkpoints import CheckpointStore, StreamConfigurationError
@@ -58,6 +58,11 @@ class Monitor:
                         "version": c.version,
                         "rules": sorted((r.rule_id, r.severity) for r in c.rules),
                         **({"key": c.key, "mode": "stateful-v1"} if c.key is not None else {}),
+                        **(
+                            {"partition_by": c.partition_by, "delivery": asdict(c.delivery)}
+                            if c.partition_by is not None
+                            else {}
+                        ),
                     }
                     for c in contracts
                 ],
